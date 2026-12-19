@@ -6,7 +6,7 @@ import gc
 from os import getenv
 from config import config
 from train_board import TrainBoard, ErrorBoard
-from metro_api_common import MetroApiOnFireException
+from metro_api_common import MetroApiOnFireException, MetroApiHttpException
 from metro_api_train import MetroApiTrain
 from metro_api_bus import MetroApiBus
 
@@ -30,7 +30,49 @@ if BOARD_IS_M4:
     esp32_reset = DigitalInOut(board.ESP_RESET)
     spi = busio.SPI(board.SCK, board.MOSI, board.MISO)
     esp = adafruit_esp32spi.ESP_SPIcontrol(spi, esp32_cs, esp32_ready, esp32_reset)
-    wifi_client = WiFiManager(esp, ssid, password, status_pixel=status_pixel)
+
+    class M4WiFiManager(WiFiManager):
+        """WiFiManager that disconnects before every join attempt and every reset.
+
+        If the ESP32 is hard reset while still connected, the access point
+        refuses its next join, and keeps refusing while the join is retried
+        without a disconnect. WiFiManager retries exactly that way and resets
+        after every 2 failures, so joining could take minutes. Disconnecting
+        first lets the ESP32 join on its first try (measured on the board).
+        """
+
+        # Hard reset only after this many failed attempts in a row (~1 min).
+        RESET_AFTER_FAILURES = 6
+
+        def _disconnect(self):
+            try:
+                self.esp.disconnect()
+            except Exception:
+                pass  # Not connected, or the ESP32 isn't answering yet.
+
+        def connect_normal(self):
+            failures = 0
+            while not self.esp.is_connected:
+                self._disconnect()
+                try:
+                    self.pixel_status((100, 0, 0))
+                    self.esp.connect_AP(
+                        bytes(self.ssid, "utf-8"), bytes(self.password, "utf-8")
+                    )
+                    self.pixel_status((0, 100, 0))
+                    print(f"Wi-Fi connected after {failures + 1} attempt(s)")
+                except OSError as error:
+                    failures += 1
+                    print(f"Wi-Fi attempt {failures} failed: {error}")
+                    if failures % self.RESET_AFTER_FAILURES == 0:
+                        self.reset()
+
+        def reset(self):
+            print("Resetting ESP32...")
+            self._disconnect()
+            self.esp.reset()
+
+    wifi_client = M4WiFiManager(esp, ssid, password, status_pixel=status_pixel)
 else:
     print("Detected MatrixPortal S3. Using native Wi-Fi...")
     import wifi as native_wifi
@@ -117,9 +159,7 @@ def is_off_hours() -> bool:
 
 def reset_wifi():
     print("WMATA API might be on fire. Resetting wifi ...")
-    if BOARD_IS_M4:
-        esp.reset()
-        time.sleep(REFRESH_INTERVAL)
+    # On the M4 this disconnects before the hard reset, so the ESP32 can rejoin.
     wifi_client.reset()
     time.sleep(REFRESH_INTERVAL)
 
@@ -195,6 +235,9 @@ def refresh_trains(trains: dict) -> list[list[dict], list[dict]]:
             trains.get("show_incidents", False),
             trains.get("predict_next_trains", False),
         )
+    except MetroApiHttpException as e:
+        # The API answered, so wifi is fine: show nothing this cycle, no reset.
+        print(f"Skipping trains this cycle: {e}")
     except MetroApiOnFireException:
         reset_wifi()
     return found_trains, incidents
@@ -211,6 +254,8 @@ def refresh_buses(buses: dict) -> list[dict]:
             set(buses.get("bus_lines", [])),
             buses.get("show_incidents", False),
         )
+    except MetroApiHttpException as e:
+        print(f"Skipping buses this cycle: {e}")
     except MetroApiOnFireException:
         reset_wifi()
     return found_buses, incidents

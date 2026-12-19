@@ -2,7 +2,7 @@ import time
 import gc
 
 from config import config
-from metro_api_common import MetroApiUtils
+from metro_api_common import MetroApiUtils, MetroApiHttpException
 
 
 class MetroApiTrain:
@@ -50,6 +50,8 @@ class MetroApiTrain:
                     show_incidents,
                     predict_next_trains,
                 )
+            except MetroApiHttpException:
+                raise
             except Exception as e:
                 MetroApiUtils.maybe_retry(attempt, retries, str(e))
 

@@ -7,13 +7,13 @@ Forked from [metro-sign](https://github.com/metro-sign/dc-metro) to add the foll
 - Optionally predict upcoming trains if the API doesn't return enough. Based on headways of returned trains
 - Implement a "walking distance" modifier to ignore trains/buses you cannot get to in time.
 - Errors/Crashes will (hopefully) display on the board
-- Updated to CircuitPython 10 and corresponding libraries.
+- Updated to CircuitPython 11 and corresponding libraries.
 
 Thanks to:
 - Scott Garcia (scottiegarcia) for help with Metrohero API (RIP), tidying, and implementing shut off hours for the board
 - ScottKekoaShay for initial implementation of swapping between train platforms (now replaced by page system)
 
-CircuitPython 10 does away with the "secrets.py" and now uses a "settings.toml". You'll need to create one in the board's directory. Documentation is [here](https://learn.adafruit.com/scrolling-countdown-timer/create-your-settings-toml-file). The file should look like:
+CircuitPython 11 uses a "settings.toml" instead of the old "secrets.py". You'll need to create one in the board's directory. Documentation is [here](https://learn.adafruit.com/scrolling-countdown-timer/create-your-settings-toml-file). The file should look like:
 ```
 CIRCUITPY_WIFI_SSID = "[your wifi name here]"
 CIRCUITPY_WIFI_PASSWORD = "[your wifi password here]"
@@ -88,20 +88,20 @@ This project contains the source code to create your own Washington DC Metro sig
     
     ![Matrix Connected via USB](img/usb-connected.jpg)
 
-2. Flash your _Matrix Portal_ with the latest release of CircuitPython 10.
+2. Flash your _Matrix Portal_ with the latest release of CircuitPython 11.
     - Download the [firmware from Adafruit](https://circuitpython.org/board/matrixportal_m4/).
     - Drag the downloaded _.uf2_ file into the root of the _MATRIXBOOT_ volume.
     - The board will automatically flash the version of CircuitPython and remount as _CIRCUITPY_.
     - If something goes wrong, refer to the [Adafruit Documentation](https://learn.adafruit.com/adafruit-matrixportal-m4/install-circuitpython).
 
-3. Decompress the _lib.zip_ file for 10.x from this repository into the root of the _CIRCUITPY_ volume. There should be one folder named _lib_, containing the required library files. You can delete _lib.zip_ from the _CIRCUITPY_ volume, as it's no longer needed.
+3. Decompress the _lib.zip_ file for 11.x from this repository into the root of the _CIRCUITPY_ volume. There should be one folder named _lib_, containing the required library files. You can delete _lib.zip_ from the _CIRCUITPY_ volume, as it's no longer needed.
 
     - It has been reported that this step may fail ([Issue #2](https://github.com/metro-sign/dc-metro/issues/2)), most likely due to the storage on the Matrix Portal not being able to handle the decompression. If this happens, unzip the _lib.zip_ file on your computer, and copy the _lib_ folder to the Matrix Portal. Command line tools could also be used if the above doesn't work.
 
     ![Lib Decompressed](img/lib.png)
 
     Maintainers can refresh `lib.zip` from the latest official CircuitPython
-    10.x MPY bundle by running:
+    11.x MPY bundle by running:
 
     ```sh
     scripts/build_lib_bundle.sh
@@ -219,6 +219,20 @@ Here is an example config:
 
 ## Troubleshooting
 If something goes wrong, take a peek at the [Adafruit Documentation](https://learn.adafruit.com/adafruit-matrixportal-m4). Additionally, you can connect to the board using a [serial connection](https://learn.adafruit.com/welcome-to-circuitpython/kattni-connecting-to-the-serial-console) to gain access to its logging.
+
+### Wi-Fi connection issues
+If the board takes a long time to connect to Wi-Fi, or the serial log keeps repeating `Failed to connect to ssid`, try updating the Wi-Fi firmware.
+
+- **Matrix Portal M4:** Wi-Fi runs on a separate ESP32 chip (the AirLift) with its own firmware, and boards can ship with very old versions. On one board, firmware 1.2.2 took 2-3 minutes to reconnect after a Wi-Fi reset, while firmware 3.4.0 reconnected in about a second. To check your version, open the REPL and run:
+    ```python
+    import board, busio
+    from digitalio import DigitalInOut
+    from adafruit_esp32spi import adafruit_esp32spi
+    esp = adafruit_esp32spi.ESP_SPIcontrol(busio.SPI(board.SCK, board.MOSI, board.MISO), DigitalInOut(board.ESP_CS), DigitalInOut(board.ESP_BUSY), DigitalInOut(board.ESP_RESET))
+    print(esp.firmware_version)
+    ```
+    To update, follow Adafruit's [Upgrading AirLift ESP32 Firmware](https://learn.adafruit.com/upgrading-esp32-firmware/upgrade-all-in-one-esp32-airlift-firmware) guide. Use the Matrix Portal M4 passthrough UF2 and the latest `NINA_ADAFRUIT-esp32-*.bin` from the [nina-fw releases](https://github.com/adafruit/nina-fw/releases). The files on your _CIRCUITPY_ drive normally survive the update, but back them up first. Afterwards, reinstall CircuitPython (steps 1–2 of Part 2) to get the board running again.
+- **Matrix Portal S3:** Wi-Fi is built into CircuitPython itself, so update to the latest CircuitPython release.
 
 # Appendix
 ## DC Metro Station Codes

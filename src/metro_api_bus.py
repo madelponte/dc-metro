@@ -2,7 +2,7 @@ import time
 import gc
 
 from config import config
-from metro_api_common import MetroApiUtils
+from metro_api_common import MetroApiUtils, MetroApiHttpException
 
 
 class MetroApiBus:
@@ -28,6 +28,9 @@ class MetroApiBus:
                         )
                     )
                     break
+                except MetroApiHttpException as e:
+                    print(f"Skipping bus stop {bus_stop} this cycle: {e}")
+                    break
                 except Exception as e:
                     MetroApiUtils.maybe_retry(attempt, retries, str(e))
         found_buses = sorted(found_buses, key=lambda b: b["int_arrival"])
@@ -52,26 +55,33 @@ class MetroApiBus:
                         i == 2
                     ):  # only show incidents involving the 3 buses that will show on the board
                         break
-                for attempt in range(retries + 1):
-                    try:
-                        incidents = self._fetch_bus_incidents_gtfs_rt(
-                            wifi, bus_directions
-                        )
-                        break
-                    except MemoryError:
-                        print("GTFS bus incidents exceeded available memory; using standard API")
-                        self._gtfs_incidents_disabled_due_to_memory = True
-                        gc.collect()
-                        use_standard_api = True
-                        break
-                    except Exception as e:
-                        MetroApiUtils.maybe_retry(attempt, retries, str(e))
+                if bus_directions:
+                    for attempt in range(retries + 1):
+                        try:
+                            incidents = self._fetch_bus_incidents_gtfs_rt(
+                                wifi, bus_directions
+                            )
+                            break
+                        except MemoryError:
+                            print("GTFS bus incidents exceeded available memory; using standard API")
+                            self._gtfs_incidents_disabled_due_to_memory = True
+                            gc.collect()
+                            use_standard_api = True
+                            break
+                        except MetroApiHttpException as e:
+                            print(f"Skipping bus incidents this cycle: {e}")
+                            break
+                        except Exception as e:
+                            MetroApiUtils.maybe_retry(attempt, retries, str(e))
 
             if use_standard_api:
                 for route in bus_lines:
                     for attempt in range(retries + 1):
                         try:
                             incidents.extend(self._fetch_bus_incidents(wifi, route))
+                            break
+                        except MetroApiHttpException as e:
+                            print(f"Skipping {route} bus incidents this cycle: {e}")
                             break
                         except Exception as e:
                             MetroApiUtils.maybe_retry(attempt, retries, str(e))

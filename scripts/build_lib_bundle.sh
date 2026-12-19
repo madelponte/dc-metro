@@ -8,7 +8,7 @@ REPO_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
 OUTPUT_PATH="$REPO_DIR/lib.zip"
 ASSET_ARCHIVE="$REPO_DIR/lib.zip"
 BUNDLE_DATE=""
-CIRCUITPYTHON_MAJOR=10
+CIRCUITPYTHON_MAJOR=11
 
 usage() {
     cat <<'EOF'
@@ -19,7 +19,7 @@ Usage:
 
 Options:
   --bundle-date YYYYMMDD  Use a specific Adafruit bundle release instead of latest.
-  --circuitpython-major N Build for CircuitPython major version N (default: 10).
+  --circuitpython-major N Build for CircuitPython major version N (default: 11).
   --output PATH           Write the zip to PATH (default: repository lib.zip).
   --asset-archive PATH    Read project assets from PATH (default: repository lib.zip).
   -h, --help              Show this help.
@@ -176,6 +176,7 @@ required_project_files=(
     adafruit_bitmap_font/pcf.mpy
     adafruit_bitmap_font/ttf.mpy
     adafruit_bus_device/spi_device.mpy
+    adafruit_display_shapes/_vectorio.mpy
     adafruit_display_shapes/rect.mpy
     adafruit_display_text/__init__.mpy
     adafruit_display_text/label.mpy
